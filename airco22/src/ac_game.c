@@ -86,7 +86,7 @@ static const ss22_input_game input = {
     actions, (int)(sizeof actions / sizeof *actions),
     0x100, 0x300, 0x100, 12,                /* the roll axis: MAME's range 0x100..0x300, PORT_KEYDELTA 12 */
     { 0x300, 0x300 }, 12,
-    { "Enter, then press the new key (Esc cancels)", "Arrows fly, A / Z throttle, Space gun, X missile, Enter start / view, 5 coin (two per game)", "Pad: left stick rolls, A gun, B missile, Start start, Back coin" },
+    { "Enter, then press the new key (Esc cancels)", "Arrows fly, A / Z throttle, Space gun, X missile, Enter start / view, 5 coin (two per game)", "Pad: left stick rolls, A gun, B missile, Start start, Back coin. SOL-R1: stick roll/pitch, throttle lever, trigger gun/missile, base 5/7 coin, 6/8 start" },
     ss22_snd_inputs,
     IN_TEST, IN_SERVICE,
     false,                                  /* no steering motor */

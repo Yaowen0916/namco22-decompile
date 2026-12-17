@@ -77,7 +77,8 @@
 #include <math.h>
 #include <stdio.h>
 #include "ui_menu.h"
-#include "pedal_enc.h"        /* an exercise bike's encoder / a Peloton as the pedal */
+#include "pedal_enc.h"
+#include "solr1_raw.h"   /* Thrustmaster SOL-R1 raw stick (engine/) */        /* an exercise bike's encoder / a Peloton as the pedal */
 
 /* MCU shared RAM, relative to commsram base 0xA04000 */
 #define MCU_CMD      (0xBD00 - 0x4000)   /* command from CPU        */
@@ -184,8 +185,11 @@ static int raw_axis(const joyaxis_t *ax) {
     }
     return best < -32767 ? -32767 : best;
 }
+static int solr1_prop(solr1_snapshot *out);
 /* a raw pedal as 0..32767 */
 static int raw_pedal(void) {
+    solr1_snapshot sol;
+    if (solr1_prop(&sol)) return sol.throttle;
     if (joy_pedal.axis < 0) return 0;
     int best = 0;
     for (int i = 0; i < MAX_PADS; i++) {
@@ -197,6 +201,16 @@ static int raw_pedal(void) {
         if (v > best) best = v;
     }
     return best;
+}
+
+
+/* SOL-R1 (engine/solr1_raw.h): Roll = handlebar X, Pitch = handlebar Y,
+ * Throttle Z = pedal, base 5/7 coin, 6/8 start, Hat2 = digital handlebar,
+ * Hat1 up = start. Triggers have no cabinet button here. */
+static int solr1_prop(solr1_snapshot *out) {
+    for (int i = 0; i < MAX_PADS; i++)
+        if (raws[i] && solr1_poll(raws[i], out)) return 1;
+    return 0;
 }
 
 /* propcycl_controls.cfg hooks (ui_menu.c): 1 if the line was ours */
@@ -550,6 +564,12 @@ void input_poll(void) {
     int ax = pad_axis(SDL_CONTROLLER_AXIS_LEFTX);
     int ay = pad_axis(SDL_CONTROLLER_AXIS_LEFTY);
     { int rx = raw_axis(&joy_steer), ry = raw_axis(&joy_lean);
+      solr1_snapshot sol;
+      if (solr1_prop(&sol)) { rx = sol.roll; ry = sol.pitch;
+          if (sol.hat2 & SDL_HAT_LEFT) rx = -32767;
+          if (sol.hat2 & SDL_HAT_RIGHT) rx = 32767;
+          if (sol.hat2 & SDL_HAT_UP) ry = -32767;
+          if (sol.hat2 & SDL_HAT_DOWN) ry = 32767; }
       if (abs(rx) > abs(ax)) ax = rx;
       if (abs(ry) > abs(ay)) ay = ry; }
     /* Each axis on its own: a stick axis outside its deadzone sets that axis
@@ -584,8 +604,10 @@ void input_poll(void) {
           if (at[i] >= 0 && (long)g_sys.frame_count == at[i]) test_coin = 1; }
 
     /* Coin: one pulse per key press, not per frame held. */
+    solr1_snapshot sol_now; const int sol_on = solr1_prop(&sol_now);
     int coin_key = keys[ui_binding[ACT_COIN]] || test_coin ||
-                   pad_button(SDL_CONTROLLER_BUTTON_BACK) || raw_button(ACT_COIN);
+                   pad_button(SDL_CONTROLLER_BUTTON_BACK) || raw_button(ACT_COIN) ||
+                   (sol_on && sol_now.coin);
     if (coin_key && !coin_key_prev) coin_pulse = COIN_PULSE_FRAMES;
     coin_key_prev = coin_key;
     if (coin_pulse > 0) coin_pulse--;
@@ -639,7 +661,8 @@ void input_poll(void) {
     if (keys[ui_binding[ACT_START]] || test_start ||
         (pad_button(SDL_CONTROLLER_BUTTON_START) && !input_in_gameplay()) ||
         pad_button(SDL_CONTROLLER_BUTTON_A) ||
-        raw_button(ACT_START))                           inputs |= IN_START1;
+        raw_button(ACT_START) ||
+        (sol_on && (sol_now.start || (sol_now.hat1 & SDL_HAT_UP)))) inputs |= IN_START1;
 
     /* Buttons go through the MCU shared RAM; the game copies them into
      * W[0x2B80]/W[0x2BA4] itself and derives the edges. */

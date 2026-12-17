@@ -94,6 +94,16 @@ static double clamp1(double v) { return v < -1 ? -1 : v > 1 ? 1 : v; }
  * corners as it is pushed out, so the corners of the picture can be reached */
 static bool stick(double *x, double *y)
 {
+    solr1_snapshot sol;
+    if (ts_solr1(&sol)) {           /* SOL-R1: Roll/Pitch aim, Hat2 digital aim; already 4% radial-deadzoned */
+        double sx = sol.roll / 32767.0, sy = sol.pitch / 32767.0;
+        if (sol.hat2 & SDL_HAT_LEFT) sx = -1;
+        if (sol.hat2 & SDL_HAT_RIGHT) sx = 1;
+        if (sol.hat2 & SDL_HAT_UP) sy = -1;
+        if (sol.hat2 & SDL_HAT_DOWN) sy = 1;
+        *x = clamp1(sx); *y = clamp1(sy);
+        return sx != 0 || sy != 0;
+    }
     const double rx = ts_lever_raw(TS_L_LEFT, TS_L_RIGHT), ry = ts_lever_raw(TS_L_UP, TS_L_DOWN), m = hypot(rx, ry), dz = ts_deadzone() / 100.0;
     if (m <= dz || m <= 0) { *x = *y = 0; return false; }
     double f = (m - dz) / (0.97 - dz); if (f > 1) f = 1;
@@ -159,6 +169,14 @@ static void sight_send(int neutral)
         if (ts_held(SB_COIN)) in.mcuc &= (uint8_t)~0x20;
         if (ts_held(SB_SERVICE)) in.mcuc &= (uint8_t)~0x80;
         if (ts_held(SB_START)) in.mcub &= (uint8_t)~0x80;
+        { solr1_snapshot sol;       /* SOL-R1: Trigger1/2 fire, Hat1 up fire 3, base 5/7 coin, 6/8 start */
+          if (ts_solr1(&sol)) {
+              if (sol.trigger1) in.mcuh &= (uint8_t)~btn_bit[0];
+              if (sol.trigger2) in.mcuh &= (uint8_t)~btn_bit[1];
+              if (sol.hat1 & SDL_HAT_UP) in.mcuh &= (uint8_t)~btn_bit[2];
+              if (sol.coin) in.mcuc &= (uint8_t)~0x20;
+              if (sol.start) in.mcub &= (uint8_t)~0x80;
+          } }
     } else set_aim(&in, aim_x, aim_y);
     in.dsw = (uint8_t)((in.dsw & ~1) | (test_on ? 0 : 1));
     static s21_inputs prev; static int log = -1; if (log < 0) log = getenv("SB_INLOG") != NULL;      /* SB_INLOG=1: every change of the ports; =2: and of the sight */

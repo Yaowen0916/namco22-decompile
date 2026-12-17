@@ -14,6 +14,7 @@
 #include <SDL2/SDL.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include "solr1_raw.h"
 
 /* the eight directions come first in every game's table, in this order */
 enum { TS_L_UP, TS_L_DOWN, TS_L_LEFT, TS_L_RIGHT, TS_R_UP, TS_R_DOWN, TS_R_LEFT, TS_R_RIGHT, TS_NDIR };
@@ -36,7 +37,8 @@ double ts_analog(int c);                 /* 0..1: how far an AXIS bound to contr
 bool   ts_digital(int c);                /* a key, button or hat bound to control c is down */
 bool   ts_held(int c);                   /* either, past half way */
 void   ts_keys(bool on);                 /* false: keys are not read (a chat box has the keyboard) */
-bool   ts_uses_joystick(SDL_Joystick *js);   /* an axis of js is bound to a stick: a game's "any joystick's axis 0 is a wheel" default leaves it */
+bool   ts_uses_joystick(SDL_Joystick *js);
+bool   ts_solr1(solr1_snapshot *out);   /* a connected SOL-R1 raw stick, polled (engine/solr1_raw.h); false = none */   /* an axis of js is bound to a stick: a game's "any joystick's axis 0 is a wheel" default leaves it */
 /* one lever of a stick: -1 (up / left) .. +1 (down / right). *digital = a key/button/hat drives it (the caller ramps those as MAME's
  * PORT_KEYDELTA); 0 with *digital false = nothing is touching it */
 double ts_lever(int neg, int pos, bool *digital);

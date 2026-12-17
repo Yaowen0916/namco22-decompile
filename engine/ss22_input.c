@@ -10,6 +10,7 @@
 #include "ss22_board.h"
 #include "ss22_gl.h"
 #include "eng_display.h"
+#include "solr1_raw.h"
 
 #define PAD_DEADZONE   4000     /* of 32767: an Xbox pad rests near 3000. 8000 left a quarter of the stick dead, and with the curve below the steering
                                 * all came in the stick's outer half -- easing off a turn dropped it back towards the centre */
@@ -1149,6 +1150,24 @@ static void tb_update(const uint8_t *k)
 static uint16_t swallow;                 /* buttons held since the menu closed: masked until released */
 static bool swallow_arm;
 
+/* SOL-R1 raw flight stick (engine/solr1_raw.h): only a centred flight
+ * cabinet (Air Combat 22) takes it -- Roll/Pitch/Throttle are its three
+ * analog channels, Trigger1/2 the gun/missile actions, base 5/7 coin and
+ * 6/8 start. Hat1 up = Start/view, Hat2 = digital roll/pitch extremes. */
+static bool solr1_flight(solr1_snapshot *out)
+{
+    if (!centred(0) || !centred(1)) return false;
+    for (int i = 0; i < MAX_DEV; i++)
+        if (raws[i].js && solr1_poll(raws[i].js, out)) return true;
+    return false;
+}
+static uint16_t solr1_action_bit(const char *key)
+{
+    for (int a = 0; a < game->n; a++)
+        if (!strcmp(game->actions[a].key, key)) return game->actions[a].bit;
+    return 0;
+}
+
 void ss22_input_update(void)
 {
     const uint8_t *k = SDL_GetKeyboardState(NULL);
@@ -1317,6 +1336,23 @@ void ss22_input_update(void)
         }
         for (int c = SS22_TANK_LEVERS; c < game->ntank; c++) if (game->tank_bits[c] && ts_held(c)) p |= game->tank_bits[c];
     }
+
+    { solr1_snapshot sol;
+      if (solr1_flight(&sol)) {
+          const int c = (int)centre;
+          wheel = (unsigned)(c + (int)lround(sol.roll / 32767.0 * (sol.roll > 0 ? game->wheel_max - c : c - game->wheel_min)));
+          pedal[0] = centred_value(0, sol.pitch / 32767.0);       /* pull = climb (high), push = dive */
+          if (pitch_invert) pedal[0] = centred_value(0, -sol.pitch / 32767.0);
+          pedal[1] = centred_value(1, sol.throttle / 32767.0 * 2.0 - 1.0);
+          if (sol.hat2 & SDL_HAT_LEFT) wheel = (unsigned)game->wheel_min;
+          if (sol.hat2 & SDL_HAT_RIGHT) wheel = (unsigned)game->wheel_max;
+          if (sol.hat2 & SDL_HAT_UP) pedal[0] = game->pedal_min[0];
+          if (sol.hat2 & SDL_HAT_DOWN) pedal[0] = (unsigned)game->pedal_max[0];
+          if (sol.trigger1) p |= solr1_action_bit("gun");
+          if (sol.trigger2) p |= solr1_action_bit("missile");
+          if (sol.coin) p |= solr1_action_bit("coin");
+          if (sol.start || (sol.hat1 & SDL_HAT_UP)) p |= solr1_action_bit("start");
+      } }
 
     if ((int)wheel < game->wheel_min) wheel = (unsigned)game->wheel_min;
     if ((int)wheel > game->wheel_max) wheel = (unsigned)game->wheel_max;

@@ -252,6 +252,13 @@ bool ts_uses_joystick(SDL_Joystick *js)
     }
     return false;
 }
+bool ts_solr1(solr1_snapshot *out)
+{
+    for (int d = 0; d < MAXD; d++)
+        if (dv[d].js && !dv[d].gc && solr1_poll(dv[d].js, out)) return true;
+    memset(out, 0, sizeof *out);
+    return false;
+}
 bool ts_held(int c) { return ts_digital(c) || ts_analog(c) > 0.5; }
 double ts_lever(int neg, int pos, bool *digital)
 {
